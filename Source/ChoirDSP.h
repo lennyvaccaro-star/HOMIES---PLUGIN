@@ -146,6 +146,7 @@ public:
     // détectée (0 si non voisé). Sert à régler les harmonies trame par trame.
     std::function<void (double f0)> onFrame;
     double getLastF0() const { return lastF0; }
+    void setPitchDetection (bool on) { pitchDetection = on; }
 
     // in : n échantillons ; outPtrs[i] : n échantillons pour chaque sortie
     void process (const float* in, float* const* outPtrs, int n)
@@ -199,7 +200,7 @@ private:
 
         computeEnvelope();
 
-        lastF0 = detectPitch();
+        lastF0 = pitchDetection ? detectPitch() : 0.0;
         if (onFrame) onFrame (lastF0);
 
         // magnitudes "blanchies" (sans formants)
@@ -326,6 +327,7 @@ private:
         return dsr / t;
     }
 
+    bool pitchDetection = true;
     int yinDecim = 2, yinLen = 1024;
     double lastF0 = 0.0;
     std::vector<float> yinBuf, yinDiff;

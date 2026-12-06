@@ -119,28 +119,16 @@ HomiesEditor::HomiesEditor (HomiesProcessor& p)
     };
     refreshPreset();
 
-    // ---- tonalité
-    keyBox.addItemList ({ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 1);
-    scaleBox.addItemList ({ "Major", "Minor" }, 1);
-    for (auto* b : { &keyBox, &scaleBox }) { b->setJustificationType (juce::Justification::centred); addAndMakeVisible (*b); }
-    keyAtt = std::make_unique<ComboAttachment> (proc.apvts, "key", keyBox);
-    scaleAtt = std::make_unique<ComboAttachment> (proc.apvts, "scale", scaleBox);
-    keyLabel.setText ("KEY", juce::dontSendNotification);
-    keyLabel.setJustificationType (juce::Justification::centredRight);
-    keyLabel.setColour (juce::Label::textColourId, colours::red);
-    addAndMakeVisible (keyLabel);
-
     // ---- modules (l'ordre suit la mise en page)
-    addKnob ("tune", "Tune");      addKnob ("speed", "Speed");     addKnob ("shift", "Pitch");
-    addKnob ("formant", "Formant"); addKnob ("shiftmix", "Shift mix");
+    addKnob ("shift", "Pitch");    addKnob ("formant", "Formant"); addKnob ("shiftmix", "Shift mix");
+    addKnob ("doubler", "Double"); addKnob ("width", "Width");
     addKnob ("lowcut", "Low cut"); addKnob ("mud", "Mud");         addKnob ("presence", "Presence");
     addKnob ("air", "Air");        addKnob ("highcut", "High cut");
     addKnob ("deess", "De-ess");   addKnob ("fet", "FET");          addKnob ("opto", "Opto");
     addKnob ("drive", "Drive");    addKnob ("lofi", "Lo-fi");
     addKnob ("delay", "Delay");    addKnob ("feedback", "Feedback"); addKnob ("slap", "Slap");
     addKnob ("duck", "Duck");
-    addKnob ("doubler", "Double"); addKnob ("width", "Width");     addKnob ("reverb", "Reverb");
-    addKnob ("size", "Size");      addKnob ("out", "Output");
+    addKnob ("reverb", "Reverb");  addKnob ("size", "Size");       addKnob ("out", "Output");
 
     timeBox.addItemList ({ "1/16", "1/8", "1/8 dot", "1/4", "1/4 dot", "1/2" }, 1);
     timeBox.setJustificationType (juce::Justification::centred);
@@ -151,9 +139,9 @@ HomiesEditor::HomiesEditor (HomiesProcessor& p)
     addAndMakeVisible (timeLabel);
 
     panels = {
-        { "PITCH",              24, 110, 470, 150 }, { "EQ",    506, 110, 470, 150 },
+        { "PITCH & DOUBLE",     24, 110, 470, 150 }, { "EQ",    506, 110, 470, 150 },
         { "DYNAMICS & COLOR",   24, 272, 470, 150 }, { "DELAY", 506, 272, 470, 150 },
-        { "SPACE & OUTPUT",     24, 434, 470, 150 }
+        { "SPACE & OUTPUT",     24, 434, 294, 150 }
     };
 
     setResizable (true, true);
@@ -248,15 +236,9 @@ void HomiesEditor::resized()
         return juce::Rectangle<float> (x * sc, y * sc, w * sc, h * sc).toNearestInt();
     };
 
-    prevButton.setBounds (R (360, 32, 38, 36));
-    presetBox.setBounds (R (404, 32, 290, 36));
-    nextButton.setBounds (R (700, 32, 38, 36));
-    keyLabel.setBounds (R (744, 32, 50, 36));
-    keyBox.setBounds (R (800, 32, 70, 36));
-    scaleBox.setBounds (R (876, 32, 100, 36));
-
-    for (auto* l : { &keyLabel })
-        l->setFont (juce::FontOptions (14.0f * sc, juce::Font::bold));
+    prevButton.setBounds (R (530, 32, 38, 36));
+    presetBox.setBounds (R (574, 32, 358, 36));
+    nextButton.setBounds (R (938, 32, 38, 36));
 
     // 5 emplacements par panneau
     auto slot = [&] (int panel, int i) -> juce::Point<float>
@@ -275,11 +257,11 @@ void HomiesEditor::resized()
     };
 
     int k = 0;
-    for (int i = 0; i < 5; ++i) place (k++, 0, i);   // pitch
+    for (int i = 0; i < 5; ++i) place (k++, 0, i);   // pitch & double
     for (int i = 0; i < 5; ++i) place (k++, 1, i);   // eq
     for (int i = 0; i < 5; ++i) place (k++, 2, i);   // dyn & color
     for (int i = 0; i < 4; ++i) place (k++, 3, i);   // delay, feedback, slap, duck
-    for (int i = 0; i < 5; ++i) place (k++, 4, i);   // space & output
+    for (int i = 0; i < 3; ++i) place (k++, 4, i);   // reverb, size, output
 
     const auto t = slot (3, 4);
     timeBox.setBounds (R (t.x - 4, t.y + 30, 80, 30));

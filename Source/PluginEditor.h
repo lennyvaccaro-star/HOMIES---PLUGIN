@@ -49,10 +49,10 @@ private:
     juce::Image crew;
 
     std::vector<std::unique_ptr<Knob>> knobs;
-    juce::ComboBox presetBox, keyBox, scaleBox, timeBox;
+    juce::ComboBox presetBox, timeBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" };
-    juce::Label keyLabel, timeLabel;
-    std::unique_ptr<ComboAttachment> keyAtt, scaleAtt, timeAtt;
+    juce::Label timeLabel;
+    std::unique_ptr<ComboAttachment> timeAtt;
 
     std::vector<Panel> panels;
 

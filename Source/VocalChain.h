@@ -1,5 +1,5 @@
 // HOMIES — chaîne de mix vocal temps réel (C++ pur, sans JUCE)
-// Tune -> Shift -> EQ -> De-esser -> FET -> Opto -> Drive -> Lo-fi -> Doubler -> Slap/Delay (+ duck)
+// Shift -> EQ -> De-esser -> FET -> Opto -> Drive -> Lo-fi -> Doubler -> Slap/Delay (+ duck)
 // La réverbe est ajoutée côté plugin (juce::dsp::Reverb).
 #pragma once
 
@@ -13,10 +13,6 @@ using choir::Biquad;
 //==============================================================================
 struct ChainParams
 {
-    // TUNE
-    float tuneAmount = 0.0f;   // 0..1
-    float tuneSpeedMs = 40.0f; // 0..400 (0 = robot)
-    int key = 0; bool minor = false;
     // SHIFT
     float shiftSemis = 0.0f;   // -12..+12
     float formantSemis = 0.0f; // -6..+6
@@ -89,9 +85,12 @@ public:
     void prepare (double sampleRate, int maxBlock)
     {
         sr = sampleRate;
-        const int fftSize = sampleRate > 60000.0 ? 4096 : 2048;
+        // FFT ~21 ms -> latence (3/4 de la fenêtre) ~16 ms, quel que soit le taux d'échantillonnage
+        int fftSize = 256;
+        while (fftSize < (int) (sampleRate * 0.0213)) fftSize <<= 1;
         vocoder.prepare (sampleRate, fftSize, 4, 1);
-        vocoder.onFrame = [this] (double f0) { onFrame (f0); };
+        vocoder.setPitchDetection (false);
+        vocoder.onFrame = [this] (double) { onFrame(); };
         latency = vocoder.getLatency();
         frameSec = (fftSize / 4) / sampleRate;
 
@@ -115,7 +114,6 @@ public:
         duckEnv = 0;
         crushHold = 0; crushCount = 0;
         vocMix = 0.0f;
-        corrSemis = 0.0;
         lastSig = {};
         updateFilters (true);
     }
@@ -143,36 +141,12 @@ public:
 private:
     bool needsVocoder() const
     {
-        return prm.tuneAmount > 0.001f || std::abs (prm.shiftSemis) > 0.01f || std::abs (prm.formantSemis) > 0.01f;
+        return std::abs (prm.shiftSemis) > 0.01f || std::abs (prm.formantSemis) > 0.01f;
     }
 
-    void onFrame (double f0)
+    void onFrame()
     {
-        // correction de justesse vers la note la plus proche de la gamme
-        if (f0 > 60.0 && f0 < 1200.0 && prm.tuneAmount > 0.001f)
-        {
-            static constexpr int major[7] = { 0, 2, 4, 5, 7, 9, 11 };
-            static constexpr int minorS[7] = { 0, 2, 3, 5, 7, 8, 10 };
-            const int* sc = prm.minor ? minorS : major;
-            const double midi = 69.0 + 12.0 * std::log2 (f0 / 440.0);
-            const double rel = midi - prm.key;
-            const double oct = std::floor (rel / 12.0);
-            const double inOct = rel - oct * 12.0;
-            double best = 0, bestD = 1e9;
-            for (int d = 0; d <= 7; ++d)
-            {
-                const double note = d < 7 ? sc[d] : 12.0;
-                if (std::abs (inOct - note) < bestD) { bestD = std::abs (inOct - note); best = note; }
-            }
-            const double target = (best - inOct) * prm.tuneAmount;
-            const double alpha = prm.tuneSpeedMs < 1.0f ? 1.0 : 1.0 - std::exp (-frameSec / (prm.tuneSpeedMs * 0.001));
-            corrSemis += (target - corrSemis) * alpha;
-        }
-        else
-        {
-            corrSemis *= 0.9;
-        }
-        vocoder.setOutput (0, std::pow (2.0, (corrSemis + prm.shiftSemis) / 12.0), std::pow (2.0, prm.formantSemis / 12.0));
+        vocoder.setOutput (0, std::pow (2.0, prm.shiftSemis / 12.0), std::pow (2.0, prm.formantSemis / 12.0));
     }
 
     struct FilterSig
@@ -340,7 +314,7 @@ private:
         return b[(size_t) i0] + (b[(size_t) i1] - b[(size_t) i0]) * fr;
     }
 
-    double sr = 48000.0, frameSec = 0.01, corrSemis = 0.0;
+    double sr = 48000.0, frameSec = 0.01;
     choir::VocoderBank vocoder;
     int latency = 1536, dryPos = 0;
     std::vector<float> tmpIn, tmpShift, dryDelay, dlL, dlR, dbl;

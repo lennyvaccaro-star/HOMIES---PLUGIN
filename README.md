@@ -12,11 +12,13 @@ Onglet **Releases** → `HOMIES-macOS.zip`. Instructions dans `INSTALL.txt`.
 
 | Module | Réglages |
 |---|---|
-| **Pitch** | Tune (correction vers la gamme Key/Scale), Speed (0 = effet robot), Pitch shift, Formant, Shift mix |
+| **Pitch & Double** | Pitch shift, Formant, Shift mix, Double, Width (l'accordage reste à ton Auto-Tune, à placer avant HOMIES) |
 | **EQ** | Low cut, Mud (300 Hz), Presence (3,5 kHz), Air (11 kHz), High cut |
 | **Dynamics & Color** | De-ess, FET (type 1176), Opto (type LA-2A), Drive (saturation), Lo-fi (sample rate / bits) |
 | **Delay** | Delay, Feedback, Slap (~95 ms), Duck (les effets s'effacent quand la voix chante), Time (calé sur le tempo) |
-| **Space & Output** | Double, Width, Reverb, Size, Output |
+| **Space & Output** | Reverb, Size, Output |
+
+Latence : 16 ms à 48 kHz (17 ms à 44,1 kHz), compensée par le séquenceur.
 
 ## Presets
 

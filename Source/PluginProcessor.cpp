@@ -25,7 +25,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
     const auto st  = fmt ([] (float v) { return (v > 0.0f ? "+" : "") + String (v, 1) + " st"; });
     const auto db  = fmt ([] (float v) { return (v > 0.0f ? "+" : "") + String (v, 1) + " dB"; });
     const auto hz  = fmt ([] (float v) { return v >= 1000.0f ? String (v / 1000.0f, 1) + " k" : String (roundToInt (v)) + " Hz"; });
-    const auto ms  = fmt ([] (float v) { return v < 1.0f ? String ("Robot") : String (roundToInt (v)) + " ms"; });
 
     auto add = [&] (const char* id, const char* name, NormalisableRange<float> r, float def, AudioParameterFloatAttributes a)
     {
@@ -38,12 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
         return r;
     };
 
-    // PITCH
-    add ("tune", "Tune", { 0.0f, 1.0f }, 0.0f, pct);
-    add ("speed", "Tune speed", skewed (0.0f, 400.0f, 60.0f), 40.0f, ms);
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key",
-                StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale", StringArray { "Major", "Minor" }, 0));
+    // PITCH (l'accordage reste à ton Auto-Tune)
     add ("shift", "Pitch shift", { -12.0f, 12.0f, 0.1f }, 0.0f, st);
     add ("formant", "Formant", { -6.0f, 6.0f, 0.1f }, 0.0f, st);
     add ("shiftmix", "Shift mix", { 0.0f, 1.0f }, 1.0f, pct);
@@ -150,8 +144,6 @@ void HomiesProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     }
 
     homies::ChainParams cp;
-    cp.tuneAmount = p ("tune");     cp.tuneSpeedMs = p ("speed");
-    cp.key = (int) p ("key");       cp.minor = p ("scale") > 0.5f;
     cp.shiftSemis = p ("shift");    cp.formantSemis = p ("formant"); cp.shiftMix = p ("shiftmix");
     cp.lowCutHz = p ("lowcut");     cp.mudDb = p ("mud");            cp.presenceDb = p ("presence");
     cp.airDb = p ("air");           cp.highCutHz = p ("highcut");
