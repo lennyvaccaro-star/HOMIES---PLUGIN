@@ -114,12 +114,19 @@ public:
         yinDiff.assign ((size_t) yinLen / 2 + 1, 0.0f);
         lastF0 = 0.0;
 
+        uint32_t seed = 0x2003u;
         outs.assign ((size_t) numOutputs, {});
         for (auto& o : outs)
         {
             o.outFifo.assign ((size_t) N, 0.0f);
             o.accum.assign ((size_t) N * 2, 0.0);
             o.sumPhase.assign ((size_t) half + 1, 0.0);
+            // phases de départ aléatoires : chaque sortie est décorrélée des autres
+            for (auto& ph : o.sumPhase)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                ph = (seed >> 8) * (2.0 * kPi / 16777216.0) - kPi;
+            }
         }
         rover = latency;
     }
@@ -434,40 +441,41 @@ class ChoirEngine
 {
 public:
     static constexpr int kSections = 3;      // 0 enfants, 1 femmes, 2 hommes
-    static constexpr int kVariants = 3;      // 3 timbres par section
-    static constexpr int kMaxVoices = 16;
+    static constexpr int kMaxVoices = 12;    // chanteurs max par pupitre
 
-    // Formants de base par section (demi-tons) et filtre passe-haut
+    // Formants de base par pupitre (demi-tons) et passe-haut
     static constexpr float kBaseFormant[kSections] = { 5.0f, 3.0f, 0.0f };
     static constexpr float kHighPass[kSections]    = { 220.0f, 140.0f, 70.0f };
 
+    // Chaque chanteur a SA propre resynthèse (timbre, justesse, phases) :
+    // pas de copies retardées d'un même signal, donc pas d'effet "chorus".
     void prepare (double sampleRate, int maxBlock)
     {
         sr = sampleRate;
         const int fftSize = sampleRate > 60000.0 ? 4096 : 2048;
-        vocoder.prepare (sampleRate, fftSize, 4, kSections * kVariants);
+        vocoder.prepare (sampleRate, fftSize, 4, kSections * kMaxVoices);
         vocoder.onFrame = [this] (double f0) { onVocoderFrame (f0); };
-        for (auto& h : harmonyShift) h = 0;
+        frameSeconds = (fftSize / 4) / sampleRate;
 
-        variantBlock.assign ((size_t) kSections * kVariants, std::vector<float> ((size_t) std::max (64, maxBlock), 0.0f));
+        voiceBlock.assign ((size_t) kSections * kMaxVoices, std::vector<float> ((size_t) std::max (64, maxBlock), 0.0f));
 
         int len = 1;
-        while (len < (int) (sampleRate * 0.25)) len <<= 1;
-        delayLen = len;
+        while (len < (int) (sampleRate * 0.2)) len <<= 1;
         delayMask = len - 1;
-        delays.assign ((size_t) kSections * kVariants, std::vector<float> ((size_t) len, 0.0f));
+        delays.assign ((size_t) kSections * kMaxVoices, std::vector<float> ((size_t) len, 0.0f));
         writePos = 0;
 
         for (int s = 0; s < kSections; ++s)
         {
             sectionGain[s] = 0.0f;
+            harmonyShift[s] = pendingShift[s] = 0;
             for (int v = 0; v < kMaxVoices; ++v)
                 initVoice (voices[s][v], s, v);
         }
         for (auto& a : air) { a.setHighShelf (sr, 7000.0, 0.0); a.reset(); }
+        for (auto& h : choirHP) h.reset();
         lastAir = -100.0f;
         lastHP = -1.0f;
-        for (auto& h : choirHP) h.reset();
         updateParams();
     }
 
@@ -480,10 +488,9 @@ public:
         updateParams();
     }
 
-    // in : mono, n échantillons ; outL/outR : chœur stéréo (écrasé)
     void process (const float* in, float* outL, float* outR, int n)
     {
-        const int maxChunk = (int) variantBlock[0].size();
+        const int maxChunk = (int) voiceBlock[0].size();
         for (int done = 0; done < n;)
         {
             const int len = std::min (maxChunk, n - done);
@@ -493,10 +500,19 @@ public:
     }
 
 private:
+    struct Voice
+    {
+        float timing = 0, pan = 0, gain = 1, detuneScale = 1, formantOffset = 0, active = 0;
+        double driftCents = 0, driftTarget = 0, driftTimer = 0;
+        double phA = 0, incA = 0;
+        float lp = 0, lpCoef = 1;
+        Rng rng;
+    };
+
     void processChunk (const float* in, float* outL, float* outR, int n)
     {
-        float* ptrs[kSections * kVariants];
-        for (int i = 0; i < kSections * kVariants; ++i) ptrs[i] = variantBlock[(size_t) i].data();
+        float* ptrs[kSections * kMaxVoices];
+        for (int i = 0; i < kSections * kMaxVoices; ++i) ptrs[i] = voiceBlock[(size_t) i].data();
         vocoder.process (in, ptrs, n);
 
         std::fill (outL, outL + n, 0.0f);
@@ -504,121 +520,77 @@ private:
 
         const float smooth = (float) (1.0 - std::exp (-1.0 / (0.05 * sr)));
         const int nVoices = std::clamp (glob.voicesPerSection, 1, kMaxVoices);
-        const float maxSpreadMs = 4.0f + glob.loose * 55.0f;
-
-        for (int i = 0; i < n; ++i)
-        {
-            const int wp = (writePos + i) & delayMask;
-            for (int s = 0; s < kSections; ++s)
-                for (int va = 0; va < kVariants; ++va)
-                {
-                    const int idx = s * kVariants + va;
-                    delays[(size_t) idx][(size_t) wp] = variantBlock[(size_t) idx][(size_t) i];
-                }
-        }
+        const float maxSpreadMs = 3.0f + glob.loose * 70.0f;
 
         for (int s = 0; s < kSections; ++s)
         {
-            // ~même niveau perçu que la voix d'entrée, quel que soit le nombre de voix
-            const float targetSection = sect[s].level * 0.65f / std::pow ((float) nVoices, 0.7f);
-            const bool sectionSilent = sect[s].level <= 0.0001f && sectionGain[s] < 1.0e-5f;
+            const float targetSection = sect[s].level * 0.7f / std::sqrt ((float) nVoices);
 
             for (int v = 0; v < kMaxVoices; ++v)
             {
                 Voice& vo = voices[s][v];
-                const float target = (v < nVoices) ? 1.0f : 0.0f;
-                if (sectionSilent || (target == 0.0f && vo.active < 1.0e-5f))
+                const int idx = s * kMaxVoices + v;
+                auto& buf = delays[(size_t) idx];
+                const float* src = voiceBlock[(size_t) idx].data();
+                const float target = (v < nVoices && sect[s].level > 0.0001f) ? 1.0f : 0.0f;
+
+                // écrit la sortie de ce chanteur dans sa ligne à retard
+                for (int i = 0; i < n; ++i)
+                    buf[(size_t) ((writePos + i) & delayMask)] = src[i];
+
+                if (target == 0.0f && vo.active < 1.0e-5f)
                 {
-                    // on laisse quand même avancer les LFO
-                    vo.ph1 += vo.inc1 * n; vo.ph2 += vo.inc2 * n; vo.phA += vo.incA * n;
-                    vo.ph1 = std::fmod (vo.ph1, 2.0 * kPi); vo.ph2 = std::fmod (vo.ph2, 2.0 * kPi); vo.phA = std::fmod (vo.phA, 2.0 * kPi);
-                    vo.active += (target - vo.active) * (1.0f - std::pow (1.0f - smooth, (float) n));
+                    vo.active = 0.0f;
                     continue;
                 }
 
-                const auto& buf = delays[(size_t) (s * kVariants + vo.variant)];
-                const float baseDelay = (float) ((1.5f + vo.timing * maxSpreadMs) * 0.001 * sr);
-
-                // amplitude de modulation du retard pour obtenir ~detune cents
-                const double r = std::pow (2.0, glob.detuneCents * vo.detuneScale / 1200.0) - 1.0;
-                const double a1 = r * sr / (2.0 * kPi * vo.f1) * 0.5;
-                const double a2 = r * sr / (2.0 * kPi * vo.f2) * 0.5;
-
+                // retard fixe propre à chaque chanteur (attaque plus ou moins en retard)
+                const int d = (int) ((0.5f + vo.timing * maxSpreadMs) * 0.001f * (float) sr);
                 const float panL = std::cos ((float) (0.25 * kPi * (1.0 + vo.pan * glob.width)));
                 const float panR = std::sin ((float) (0.25 * kPi * (1.0 + vo.pan * glob.width)));
 
                 for (int i = 0; i < n; ++i)
                 {
                     vo.active += (target - vo.active) * smooth;
-                    sectionGainSmoothed (s, targetSection, smooth, v == 0);
+                    if (v == 0) sectionGain[s] += (targetSection - sectionGain[s]) * smooth;
 
-                    const double mod = a1 * (1.0 + std::sin (vo.ph1)) + a2 * (1.0 + std::sin (vo.ph2));
-                    vo.ph1 += vo.inc1; vo.ph2 += vo.inc2; vo.phA += vo.incA;
-                    if (vo.ph1 > 2 * kPi) vo.ph1 -= 2 * kPi;
-                    if (vo.ph2 > 2 * kPi) vo.ph2 -= 2 * kPi;
+                    vo.phA += vo.incA;
                     if (vo.phA > 2 * kPi) vo.phA -= 2 * kPi;
 
-                    const double d = baseDelay + mod;
-                    const double rp = (double) (writePos + i) - d;
-                    const double fl = std::floor (rp);
-                    const int i0 = ((int) (int64_t) fl) & delayMask;
-                    const int i1 = (i0 + 1) & delayMask;
-                    const float fr = (float) (rp - fl);
-                    float x = buf[(size_t) i0] + (buf[(size_t) i1] - buf[(size_t) i0]) * fr;
-
-                    // filtre passe-bas individuel (variété de timbre)
+                    float x = buf[(size_t) ((writePos + i - d) & delayMask)];
                     vo.lp += (x - vo.lp) * vo.lpCoef;
                     x = vo.lp;
 
-                    const float g = vo.gain * (1.0f + 0.12f * (float) std::sin (vo.phA)) * vo.active * sectionGain[s];
+                    const float g = vo.gain * (1.0f + 0.15f * (float) std::sin (vo.phA)) * vo.active * sectionGain[s];
                     outL[i] += x * g * panL;
                     outR[i] += x * g * panR;
                 }
             }
         }
 
-        // passe-haut (réglé sur la section active la plus grave) + "air"
         postFilter (outL, outR, n);
-
         writePos = (writePos + n) & delayMask;
     }
 
-    struct Voice
-    {
-        int variant = 0;
-        float timing = 0, pan = 0, gain = 1, detuneScale = 1, active = 0;
-        double f1 = 0.3, f2 = 0.5, ph1 = 0, ph2 = 0, inc1 = 0, inc2 = 0, phA = 0, incA = 0;
-        float lp = 0, lpCoef = 1;
-    };
-
     void initVoice (Voice& v, int s, int idx)
     {
-        Rng rng ((uint32_t) (0x9E3779B9u * (uint32_t) (s * 31 + idx + 7)));
-        v.variant = idx % kVariants;
-        v.timing = rng.next01();
-        // pans répartis : alterne gauche/droite en s'élargissant
+        v.rng = Rng ((uint32_t) (0x9E3779B9u * (uint32_t) (s * 31 + idx + 7)));
+        Rng& rng = v.rng;
+        v.timing = idx == 0 ? 0.05f : rng.next01();
         const float spread = (float) ((idx / 2) + 1) / (float) (kMaxVoices / 2 + 1);
         v.pan = ((idx % 2) ? 1.0f : -1.0f) * std::min (1.0f, spread + rng.range (-0.08f, 0.08f));
         if (idx == 0) v.pan = rng.range (-0.15f, 0.15f);
-        v.gain = rng.range (0.7f, 1.0f);
-        v.detuneScale = rng.range (0.6f, 1.2f);
-        v.f1 = rng.range (0.12f, 0.45f);
-        v.f2 = rng.range (0.35f, 0.9f);
-        v.ph1 = rng.range (0.0f, (float) (2 * kPi));
-        v.ph2 = rng.range (0.0f, (float) (2 * kPi));
+        v.gain = rng.range (0.65f, 1.0f);
+        v.detuneScale = rng.range (0.5f, 1.2f);
+        v.formantOffset = rng.range (-1.0f, 1.0f);   // chaque chanteur a sa propre "tête"
+        v.driftCents = v.driftTarget = rng.range (-1.0f, 1.0f);
+        v.driftTimer = rng.range (0.2f, 1.2f);
         v.phA = rng.range (0.0f, (float) (2 * kPi));
-        v.inc1 = 2 * kPi * v.f1 / sr;
-        v.inc2 = 2 * kPi * v.f2 / sr;
-        v.incA = 2 * kPi * rng.range (0.08f, 0.3f) / sr;
-        const float cutoff = rng.range (5000.0f, 14000.0f);
+        v.incA = 2 * kPi * rng.range (0.06f, 0.25f) / sr;
+        const float cutoff = rng.range (4500.0f, 13000.0f);
         v.lpCoef = (float) (1.0 - std::exp (-2.0 * kPi * cutoff / sr));
         v.lp = 0;
         v.active = 0;
-    }
-
-    void sectionGainSmoothed (int s, float target, float smooth, bool doUpdate)
-    {
-        if (doUpdate) sectionGain[s] += (target - sectionGain[s]) * smooth;
     }
 
     void postFilter (float* L, float* R, int n)
@@ -648,7 +620,6 @@ private:
         const int oct = (int) std::floor (rel / 12.0);
         const double inOct = rel - oct * 12.0;
 
-        // degré de la gamme le plus proche
         int bestDeg = 0; double bestDist = 1e9;
         for (int d = 0; d <= 7; ++d)
         {
@@ -672,9 +643,20 @@ private:
             if (voiced)
             {
                 const int sh = diatonicShift (f0, sect[s].harmonySteps);
-                // petite hystérésis : il faut 2 trames identiques pour changer de note
                 if (sh == pendingShift[s]) harmonyShift[s] = sh;
                 pendingShift[s] = sh;
+            }
+            // dérive de justesse lente et aléatoire, propre à chaque chanteur
+            for (int v = 0; v < kMaxVoices; ++v)
+            {
+                Voice& vo = voices[s][v];
+                vo.driftTimer -= frameSeconds;
+                if (vo.driftTimer <= 0.0)
+                {
+                    vo.driftTarget = vo.rng.range (-1.0f, 1.0f);
+                    vo.driftTimer = vo.rng.range (0.4f, 1.6f);
+                }
+                vo.driftCents += (vo.driftTarget - vo.driftCents) * 0.04;
             }
             applySectionPitch (s);
         }
@@ -682,16 +664,16 @@ private:
 
     void applySectionPitch (int s)
     {
-        static constexpr double fOffs[kVariants] = { -0.55, 0.0, 0.55 };
-        static constexpr double cOffs[kVariants] = { -7.0, 0.0, 6.0 };
-        const double pitch = std::pow (2.0, (double) sect[s].octave + (sect[s].harmonySteps != 0 ? harmonyShift[s] : 0) / 12.0);
-        for (int va = 0; va < kVariants; ++va)
+        const int nVoices = std::clamp (glob.voicesPerSection, 1, kMaxVoices);
+        const double semis = 12.0 * sect[s].octave + (sect[s].harmonySteps != 0 ? harmonyShift[s] : 0);
+        for (int v = 0; v < kMaxVoices; ++v)
         {
-            const double fSemis = kBaseFormant[s] + sect[s].formantOffset + fOffs[va];
-            vocoder.setOutput (s * kVariants + va,
-                               pitch * std::pow (2.0, cOffs[va] / 1200.0),
-                               std::pow (2.0, fSemis / 12.0));
-            vocoder.setOutputActive (s * kVariants + va, sect[s].level > 0.0001f);
+            const Voice& vo = voices[s][v];
+            const double cents = vo.driftCents * glob.detuneCents * vo.detuneScale;
+            const double fSemis = kBaseFormant[s] + sect[s].formantOffset + vo.formantOffset;
+            const int idx = s * kMaxVoices + v;
+            vocoder.setOutput (idx, std::pow (2.0, semis / 12.0 + cents / 1200.0), std::pow (2.0, fSemis / 12.0));
+            vocoder.setOutputActive (idx, sect[s].level > 0.0001f && (v < nVoices || vo.active > 1.0e-5f));
         }
     }
 
@@ -712,14 +694,13 @@ private:
         }
     }
 
-    int harmonyShift[kSections] {}, pendingShift[kSections] {};
-
-    double sr = 48000.0;
+    double sr = 48000.0, frameSeconds = 0.01;
     VocoderBank vocoder;
-    std::vector<std::vector<float>> variantBlock, delays;
-    int delayLen = 0, delayMask = 0, writePos = 0;
+    std::vector<std::vector<float>> voiceBlock, delays;
+    int delayMask = 0, writePos = 0;
     Voice voices[kSections][kMaxVoices];
     float sectionGain[kSections] {};
+    int harmonyShift[kSections] {}, pendingShift[kSections] {};
     SectionParams sect[kSections];
     GlobalParams glob;
     Biquad choirHP[2], air[2];

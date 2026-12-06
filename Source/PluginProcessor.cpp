@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
                                                         StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale",
                                                         StringArray { "Major", "Minor" }, 0));
-    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voices per section", 1, 16, 8));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voices per section", 1, 12, 8));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "loose", 1 }, "Loose",
@@ -103,6 +103,15 @@ void HomiesProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     leadGain.setCurrentAndTargetValue (apvts.getRawParameterValue ("lead")->load());
     choirGain.setCurrentAndTargetValue (apvts.getRawParameterValue ("choir")->load());
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (apvts.getRawParameterValue ("out")->load()));
+}
+
+// sécurité : transparent sous -1 dBFS, arrondit doucement au-dessus
+static inline float softClip (float x)
+{
+    const float t = 0.89f, a = std::abs (x);
+    if (a <= t) return x;
+    const float y = t + (1.0f - t) * std::tanh ((a - t) / (1.0f - t));
+    return x < 0.0f ? -y : y;
 }
 
 void HomiesProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -190,8 +199,8 @@ void HomiesProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         const float lg = leadGain.getNextValue();
         const float cg = choirGain.getNextValue();
         const float og = outGain.getNextValue();
-        outL[i] = (dL * lg + cl[i] * cg) * og;
-        outR[i] = (dR * lg + cr[i] * cg) * og;
+        outL[i] = softClip ((dL * lg + cl[i] * cg) * og);
+        outR[i] = softClip ((dR * lg + cr[i] * cg) * og);
     }
 }
 
