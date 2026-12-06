@@ -42,6 +42,12 @@ private:
     Knob sectionLevel[3], sectionFormant[3];
     juce::ComboBox sectionOct[3];
     juce::Label octLabel[3];
+    juce::ComboBox sectionHarm[3];
+    juce::Label harmLabel[3];
+    std::unique_ptr<ComboAttachment> sectionHarmAtt[3];
+    juce::ComboBox keyBox, scaleBox;
+    juce::Label keyLabel;
+    std::unique_ptr<ComboAttachment> keyAtt, scaleAtt;
     juce::Image crew;
     std::unique_ptr<ComboAttachment> sectionOctAtt[3];
 

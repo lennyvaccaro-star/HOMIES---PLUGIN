@@ -2,6 +2,12 @@
 #include "PluginEditor.h"
 
 const char* const HomiesProcessor::sectionIds[3] = { "kids", "women", "men" };
+const int HomiesProcessor::harmonySteps[7] = { 0, 2, 4, 5, -2, -3, -5 };
+
+juce::StringArray HomiesProcessor::harmonyNames()
+{
+    return { "Unison", "3rd up", "5th up", "6th up", "3rd down", "4th down", "6th down" };
+}
 
 HomiesProcessor::HomiesProcessor()
     : AudioProcessor (BusesProperties()
@@ -27,6 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
 
     const char* names[3] = { "Kids", "Women", "Men" };
     const float defaultLevels[3] = { 0.0f, 0.8f, 0.8f };
+    const int defaultHarm[3] = { 2, 1, 0 };   // Kids : 5th up, Women : 3rd up, Men : unison
 
     for (int s = 0; s < 3; ++s)
     {
@@ -37,9 +44,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
                                                             StringArray { "-1 oct", "0", "+1 oct" }, 1));
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "_formant", 1 }, String (names[s]) + " - Tone",
                                                            NormalisableRange<float> (-4.0f, 4.0f, 0.01f), 0.0f, semis));
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id + "_harm", 1 }, String (names[s]) + " - Harmony",
+                                                            harmonyNames(), defaultHarm[s]));
     }
 
-    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voices per section", 1, 16, 6));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "key", 1 }, "Key",
+                                                        StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale",
+                                                        StringArray { "Major", "Minor" }, 0));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voices per section", 1, 16, 8));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "loose", 1 }, "Loose",
@@ -49,9 +62,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "air", 1 }, "Air",
                                                        NormalisableRange<float> (0.0f, 12.0f, 0.1f), 3.0f, db));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room", 1 }, "Room",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f, pct));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.75f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "reverb", 1 }, "Reverb",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.3f, pct));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.4f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "lead", 1 }, "Lead",
                                                        NormalisableRange<float> (0.0f, 1.5f), 1.0f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "choir", 1 }, "Choir",
@@ -112,6 +125,7 @@ void HomiesProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         sp[s].level = apvts.getRawParameterValue (id + "_level")->load();
         sp[s].octave = (int) apvts.getRawParameterValue (id + "_oct")->load() - 1;
         sp[s].formantOffset = apvts.getRawParameterValue (id + "_formant")->load();
+        sp[s].harmonySteps = harmonySteps[(int) apvts.getRawParameterValue (id + "_harm")->load()];
     }
     choir::GlobalParams gp;
     gp.voicesPerSection = (int) apvts.getRawParameterValue ("voices")->load();
@@ -119,6 +133,8 @@ void HomiesProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     gp.loose = apvts.getRawParameterValue ("loose")->load();
     gp.detuneCents = apvts.getRawParameterValue ("detune")->load();
     gp.airDb = apvts.getRawParameterValue ("air")->load();
+    gp.key = (int) apvts.getRawParameterValue ("key")->load();
+    gp.minor = apvts.getRawParameterValue ("scale")->load() > 0.5f;
     engine.setParams (sp, gp);
 
     juce::dsp::Reverb::Parameters rp;

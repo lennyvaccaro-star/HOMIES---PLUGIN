@@ -12,7 +12,8 @@ Onglet **Releases** → `HOMIES-macOS.zip` (reconstruit automatiquement à chaqu
 
 | Section | Rôle |
 |---|---|
-| **Kids / Women / Men** | *Level* de chaque pupitre (0 = coupé), *Tone* (formants ±4 demi-tons, plus grave ou plus clair), *Octave* (-1 / 0 / +1) |
+| **Key / Scale** | tonalité du morceau, pour que les harmonies restent dans la gamme |
+| **Kids / Women / Men** | *Level* de chaque pupitre (0 = coupé), *Tone* (formants ±4 demi-tons), *Octave* (-1 / 0 / +1), *Harmony* (unisson, tierce/quinte/sixte au-dessus, tierce/quarte/sixte en dessous) |
 | **Voices** | nombre de chanteurs par pupitre (1 à 16) |
 | **Width** | étalement stéréo des chanteurs |
 | **Loose** | serré (chœur pro, tous ensemble) → lâché (gang vocal, foule) |
@@ -26,9 +27,10 @@ Astuce : pour un pur gang vocal, mets *Lead* à 0 % sur une piste dédiée.
 
 ## Comment ça marche
 
-1. **Vocodeur de phase** (FFT 2048, recouvrement ×4) : la voix est analysée une seule fois par trame, puis resynthétisée en 6 timbres (2 par pupitre), avec hauteur et formants réglés séparément. L'enveloppe spectrale est estimée par la méthode « true envelope » (lissage cepstral itératif).
-2. **Chanteurs** : chaque timbre alimente une ligne à retard dans laquelle lisent jusqu'à 16 voix. Chacune a son propre décalage, sa dérive de justesse (retard modulé), sa respiration de volume, son placement stéréo et un léger filtre.
-3. Passe-haut selon le pupitre le plus grave, étagère d'aigus (*Air*), réverbe, mélange avec la voix d'origine compensée en latence.
+1. **Vocodeur de phase** (FFT 2048, recouvrement ×4) : la voix est analysée une seule fois par trame, puis resynthétisée en 9 timbres (3 par pupitre), avec hauteur et formants réglés séparément. L'enveloppe spectrale est estimée par la méthode « true envelope » (lissage cepstral itératif).
+2. **Harmonies** : la hauteur de la voix est détectée (YIN) à chaque trame ; chaque pupitre est décalé du nombre de degrés choisi dans la gamme (Key/Scale), comme un harmoniseur diatonique.
+3. **Chanteurs** : chaque timbre alimente une ligne à retard dans laquelle lisent jusqu'à 16 voix. Chacune a son propre décalage, sa dérive de justesse (retard modulé), sa respiration de volume, son placement stéréo et un léger filtre.
+4. Passe-haut selon le pupitre le plus grave, étagère d'aigus (*Air*), réverbe, mélange avec la voix d'origine compensée en latence.
 
 Latence : 1536 échantillons (≈32 ms à 48 kHz), compensée automatiquement par FL Studio.
 

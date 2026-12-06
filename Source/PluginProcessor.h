@@ -38,6 +38,8 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
     static const char* const sectionIds[3];
+    static const int harmonySteps[7];
+    static juce::StringArray harmonyNames();
 
 private:
     choir::ChoirEngine engine;

@@ -10,6 +10,7 @@
 #include <complex>
 #include <cstdint>
 #include <algorithm>
+#include <functional>
 
 namespace choir
 {
@@ -106,6 +107,13 @@ public:
         lifter = std::max (8, (int) std::lround (sampleRate / 700.0));
         lifter = std::min (lifter, half - 1);
 
+        // détection de hauteur (YIN, signal décimé par 2)
+        yinDecim = sampleRate > 60000.0 ? 4 : 2;
+        yinLen = N / yinDecim;
+        yinBuf.assign ((size_t) yinLen, 0.0f);
+        yinDiff.assign ((size_t) yinLen / 2 + 1, 0.0f);
+        lastF0 = 0.0;
+
         outs.assign ((size_t) numOutputs, {});
         for (auto& o : outs)
         {
@@ -126,6 +134,11 @@ public:
     }
 
     void setOutputActive (int i, bool a) { outs[(size_t) i].active = a; }
+
+    // Appelé à chaque trame, avant la synthèse, avec la fréquence fondamentale
+    // détectée (0 si non voisé). Sert à régler les harmonies trame par trame.
+    std::function<void (double f0)> onFrame;
+    double getLastF0() const { return lastF0; }
 
     // in : n échantillons ; outPtrs[i] : n échantillons pour chaque sortie
     void process (const float* in, float* const* outPtrs, int n)
@@ -178,6 +191,9 @@ private:
         }
 
         computeEnvelope();
+
+        lastF0 = detectPitch();
+        if (onFrame) onFrame (lastF0);
 
         // magnitudes "blanchies" (sans formants)
         for (int k = 0; k <= half; ++k)
@@ -248,6 +264,64 @@ private:
         std::move (o.accum.begin() + step, o.accum.end(), o.accum.begin());
         std::fill (o.accum.end() - step, o.accum.end(), 0.0);
     }
+
+    // YIN : renvoie f0 en Hz, ou 0 si la trame n'est pas voisée
+    double detectPitch()
+    {
+        double energy = 0.0;
+        for (int i = 0; i < yinLen; ++i)
+        {
+            float acc = 0.0f;
+            for (int j = 0; j < yinDecim; ++j) acc += inFifo[(size_t) (i * yinDecim + j)];
+            yinBuf[(size_t) i] = acc / (float) yinDecim;
+            energy += (double) yinBuf[(size_t) i] * yinBuf[(size_t) i];
+        }
+        if (energy / yinLen < 1.0e-6) return 0.0;   // silence (~ -60 dBFS)
+
+        const double dsr = sr / yinDecim;
+        const int W = yinLen / 2;
+        const int minLag = std::max (2, (int) (dsr / 1000.0));
+        const int maxLag = std::min (W, (int) (dsr / 65.0));
+
+        yinDiff[0] = 1.0f;
+        double running = 0.0;
+        int best = -1;
+        for (int tau = 1; tau <= maxLag; ++tau)
+        {
+            double d = 0.0;
+            for (int i = 0; i < W; ++i)
+            {
+                const double x = yinBuf[(size_t) i] - yinBuf[(size_t) (i + tau)];
+                d += x * x;
+            }
+            running += d;
+            yinDiff[(size_t) tau] = (float) (running > 0.0 ? d * tau / running : 1.0);
+        }
+        for (int tau = minLag; tau <= maxLag; ++tau)
+        {
+            if (yinDiff[(size_t) tau] < 0.15f)
+            {
+                while (tau + 1 <= maxLag && yinDiff[(size_t) tau + 1] < yinDiff[(size_t) tau]) ++tau;
+                best = tau;
+                break;
+            }
+        }
+        if (best < 0) return 0.0;
+
+        // interpolation parabolique
+        double t = best;
+        if (best > 1 && best < maxLag)
+        {
+            const double a = yinDiff[(size_t) best - 1], b = yinDiff[(size_t) best], c = yinDiff[(size_t) best + 1];
+            const double den = a - 2 * b + c;
+            if (std::abs (den) > 1e-12) t += 0.5 * (a - c) / den;
+        }
+        return dsr / t;
+    }
+
+    int yinDecim = 2, yinLen = 1024;
+    double lastF0 = 0.0;
+    std::vector<float> yinBuf, yinDiff;
 
     // "True envelope" : lissage cepstral itératif qui épouse les pics harmoniques
     void computeEnvelope()
@@ -341,6 +415,7 @@ struct SectionParams
     float level = 0.0f;        // 0..1
     int octave = 0;            // -1, 0, +1
     float formantOffset = 0.f; // demi-tons
+    int harmonySteps = 0;      // degrés de la gamme : 0 unisson, +2 tierce, +4 quinte, -2 tierce dessous...
 };
 
 struct GlobalParams
@@ -350,6 +425,8 @@ struct GlobalParams
     float loose = 0.4f;        // 0..1
     float detuneCents = 12.f;  // 0..40
     float airDb = 3.f;         // 0..12
+    int key = 0;               // 0 = C ... 11 = B
+    bool minor = false;
 };
 
 // Moteur complet : entrée mono -> chœur stéréo (sans réverbe)
@@ -357,7 +434,7 @@ class ChoirEngine
 {
 public:
     static constexpr int kSections = 3;      // 0 enfants, 1 femmes, 2 hommes
-    static constexpr int kVariants = 2;      // 2 timbres par section
+    static constexpr int kVariants = 3;      // 3 timbres par section
     static constexpr int kMaxVoices = 16;
 
     // Formants de base par section (demi-tons) et filtre passe-haut
@@ -369,6 +446,8 @@ public:
         sr = sampleRate;
         const int fftSize = sampleRate > 60000.0 ? 4096 : 2048;
         vocoder.prepare (sampleRate, fftSize, 4, kSections * kVariants);
+        vocoder.onFrame = [this] (double f0) { onVocoderFrame (f0); };
+        for (auto& h : harmonyShift) h = 0;
 
         variantBlock.assign ((size_t) kSections * kVariants, std::vector<float> ((size_t) std::max (64, maxBlock), 0.0f));
 
@@ -556,21 +635,72 @@ private:
         }
     }
 
+    // Décalage (en demi-tons) pour monter/descendre de "steps" degrés dans la gamme
+    int diatonicShift (double f0, int steps) const
+    {
+        if (steps == 0) return 0;
+        static constexpr int major[7] = { 0, 2, 4, 5, 7, 9, 11 };
+        static constexpr int minorS[7] = { 0, 2, 3, 5, 7, 8, 10 };
+        const int* sc = glob.minor ? minorS : major;
+
+        const double midi = 69.0 + 12.0 * std::log2 (f0 / 440.0);
+        const double rel = midi - glob.key;
+        const int oct = (int) std::floor (rel / 12.0);
+        const double inOct = rel - oct * 12.0;
+
+        // degré de la gamme le plus proche
+        int bestDeg = 0; double bestDist = 1e9;
+        for (int d = 0; d <= 7; ++d)
+        {
+            const double note = d < 7 ? sc[d] : 12.0;
+            if (std::abs (inOct - note) < bestDist) { bestDist = std::abs (inOct - note); bestDeg = d; }
+        }
+        const int baseAbs = oct * 7 + bestDeg;
+        auto semis = [&] (int absDeg)
+        {
+            const int o = (int) std::floor (absDeg / 7.0);
+            return sc[absDeg - o * 7] + 12 * o;
+        };
+        return semis (baseAbs + steps) - semis (baseAbs);
+    }
+
+    void onVocoderFrame (double f0)
+    {
+        const bool voiced = f0 > 60.0 && f0 < 1100.0;
+        for (int s = 0; s < kSections; ++s)
+        {
+            if (voiced)
+            {
+                const int sh = diatonicShift (f0, sect[s].harmonySteps);
+                // petite hystérésis : il faut 2 trames identiques pour changer de note
+                if (sh == pendingShift[s]) harmonyShift[s] = sh;
+                pendingShift[s] = sh;
+            }
+            applySectionPitch (s);
+        }
+    }
+
+    void applySectionPitch (int s)
+    {
+        static constexpr double fOffs[kVariants] = { -0.55, 0.0, 0.55 };
+        static constexpr double cOffs[kVariants] = { -7.0, 0.0, 6.0 };
+        const double pitch = std::pow (2.0, (double) sect[s].octave + (sect[s].harmonySteps != 0 ? harmonyShift[s] : 0) / 12.0);
+        for (int va = 0; va < kVariants; ++va)
+        {
+            const double fSemis = kBaseFormant[s] + sect[s].formantOffset + fOffs[va];
+            vocoder.setOutput (s * kVariants + va,
+                               pitch * std::pow (2.0, cOffs[va] / 1200.0),
+                               std::pow (2.0, fSemis / 12.0));
+            vocoder.setOutputActive (s * kVariants + va, sect[s].level > 0.0001f);
+        }
+    }
+
     void updateParams()
     {
         float lowestHP = 20000.0f;
         for (int s = 0; s < kSections; ++s)
         {
-            const double pitch = std::pow (2.0, (double) sect[s].octave);
-            for (int va = 0; va < kVariants; ++va)
-            {
-                const double fSemis = kBaseFormant[s] + sect[s].formantOffset + (va == 0 ? -0.35 : 0.35);
-                const double cents = (va == 0 ? -4.0 : 4.0);
-                vocoder.setOutput (s * kVariants + va,
-                                   pitch * std::pow (2.0, cents / 1200.0),
-                                   std::pow (2.0, fSemis / 12.0));
-                vocoder.setOutputActive (s * kVariants + va, sect[s].level > 0.0001f);
-            }
+            applySectionPitch (s);
             if (sect[s].level > 0.0001f)
                 lowestHP = std::min (lowestHP, kHighPass[s] * (sect[s].octave < 0 ? 0.6f : 1.0f));
         }
@@ -581,6 +711,8 @@ private:
             lastHP = lowestHP;
         }
     }
+
+    int harmonyShift[kSections] {}, pendingShift[kSections] {};
 
     double sr = 48000.0;
     VocoderBank vocoder;

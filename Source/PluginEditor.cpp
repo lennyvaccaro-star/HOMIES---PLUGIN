@@ -2,7 +2,7 @@
 
 namespace colours
 {
-    const juce::Colour paper    { 0xffefefef };
+    const juce::Colour paper    { 0xfff3f3f3 };
     const juce::Colour ink      { 0xff0a0a0a };
     const juce::Colour red      { 0xffc8102e };
     const juce::Colour orange   { 0xffff7a2e };
@@ -10,7 +10,7 @@ namespace colours
     const juce::Colour dim      { 0xff8a8a8a };
 }
 
-static constexpr float kBaseW = 900.0f, kBaseH = 660.0f;
+static constexpr float kBaseW = 900.0f, kBaseH = 700.0f;
 
 //==============================================================================
 HomiesLookAndFeel::HomiesLookAndFeel()
@@ -103,7 +103,29 @@ HomiesEditor::HomiesEditor (HomiesProcessor& p)
         octLabel[s].setText ("Octave", juce::dontSendNotification);
         octLabel[s].setJustificationType (juce::Justification::centred);
         addAndMakeVisible (octLabel[s]);
+
+        sectionHarm[s].addItemList (HomiesProcessor::harmonyNames(), 1);
+        sectionHarm[s].setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (sectionHarm[s]);
+        sectionHarmAtt[s] = std::make_unique<ComboAttachment> (proc.apvts, id + "_harm", sectionHarm[s]);
+
+        harmLabel[s].setText ("Harmony", juce::dontSendNotification);
+        harmLabel[s].setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (harmLabel[s]);
     }
+
+    keyBox.addItemList ({ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 1);
+    keyBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (keyBox);
+    keyAtt = std::make_unique<ComboAttachment> (proc.apvts, "key", keyBox);
+    scaleBox.addItemList ({ "Major", "Minor" }, 1);
+    scaleBox.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (scaleBox);
+    scaleAtt = std::make_unique<ComboAttachment> (proc.apvts, "scale", scaleBox);
+    keyLabel.setText ("KEY", juce::dontSendNotification);
+    keyLabel.setJustificationType (juce::Justification::centredRight);
+    keyLabel.setColour (juce::Label::textColourId, colours::red);
+    addAndMakeVisible (keyLabel);
 
     setupKnob (voices,    "voices", "Voices");
     setupKnob (width,     "width",  "Width");
@@ -178,7 +200,7 @@ void HomiesEditor::paint (juce::Graphics& g)
                 juce::Justification::centredLeft);
 
     // panneaux (papier translucide, l'illustration passe dessous)
-    const float top = 100.0f, panelH = 250.0f;
+    const float top = 100.0f, panelH = 270.0f;
     auto panel = [&] (juce::Rectangle<float> r)
     {
         g.setColour (juce::Colours::white.withAlpha (0.72f));
@@ -193,7 +215,7 @@ void HomiesEditor::paint (juce::Graphics& g)
     g.setColour (colours::red);
     g.setFont (juce::FontOptions (12.0f * sc, juce::Font::bold));
     g.drawText ("THE CHOIR", juce::Rectangle<float> (540 * sc, (top + 6) * sc, 336 * sc, 16 * sc), juce::Justification::centred);
-    g.drawText ("THE SPACE", juce::Rectangle<float> (540 * sc, (top + 126) * sc, 336 * sc, 16 * sc), juce::Justification::centred);
+    g.drawText ("THE SPACE", juce::Rectangle<float> (540 * sc, (top + 146) * sc, 336 * sc, 16 * sc), juce::Justification::centred);
 }
 
 void HomiesEditor::resized()
@@ -220,14 +242,23 @@ void HomiesEditor::resized()
         sectionLevel[s].label.setBounds (R (x, top + 138, 160, 16));
         styleLabel (sectionLevel[s].label, 13.0f, true);
 
-        sectionFormant[s].slider.setBounds (R (x + 8, top + 162, 64, 66));
-        sectionFormant[s].label.setBounds (R (x + 8, top + 226, 64, 16));
+        sectionFormant[s].slider.setBounds (R (x + 8, top + 170, 64, 70));
+        sectionFormant[s].label.setBounds (R (x + 8, top + 240, 64, 16));
         styleLabel (sectionFormant[s].label, 12.0f, false);
 
-        sectionOct[s].setBounds (R (x + 80, top + 184, 72, 24));
-        octLabel[s].setBounds (R (x + 80, top + 226, 72, 16));
+        octLabel[s].setBounds (R (x + 80, top + 160, 72, 16));
         styleLabel (octLabel[s], 12.0f, false);
+        sectionOct[s].setBounds (R (x + 80, top + 177, 72, 24));
+
+        harmLabel[s].setBounds (R (x + 76, top + 210, 80, 16));
+        styleLabel (harmLabel[s], 12.0f, false);
+        sectionHarm[s].setBounds (R (x + 76, top + 227, 80, 24));
     }
+
+    keyLabel.setBounds (R (620, 40, 60, 28));
+    styleLabel (keyLabel, 14.0f, true);
+    keyBox.setBounds (R (688, 40, 76, 30));
+    scaleBox.setBounds (R (772, 40, 104, 30));
 
     auto place = [&] (Knob& k, float x, float y)
     {
@@ -237,7 +268,7 @@ void HomiesEditor::resized()
     };
 
     const float gx = 552.0f, step = 64.0f;
-    const float row1 = top + 24, row2 = top + 144;
+    const float row1 = top + 34, row2 = top + 174;
     place (voices,    gx + 0 * step, row1);
     place (width,     gx + 1 * step, row1);
     place (loose,     gx + 2 * step, row1);
