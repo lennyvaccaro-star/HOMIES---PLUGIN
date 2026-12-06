@@ -440,7 +440,8 @@ private:
 
         for (int s = 0; s < kSections; ++s)
         {
-            const float targetSection = sect[s].level / std::sqrt ((float) nVoices) * 1.3f;
+            // ~même niveau perçu que la voix d'entrée, quel que soit le nombre de voix
+            const float targetSection = sect[s].level * 0.65f / std::pow ((float) nVoices, 0.7f);
             const bool sectionSilent = sect[s].level <= 0.0001f && sectionGain[s] < 1.0e-5f;
 
             for (int v = 0; v < kMaxVoices; ++v)
