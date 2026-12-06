@@ -3,6 +3,7 @@ name: Build HOMIES
 on:
   push:
     branches: [ main ]
+    paths-ignore: [ "ai/**", ".github/workflows/ai-choir.yml" ]
   workflow_dispatch:
 
 jobs:
