@@ -1,44 +1,32 @@
-# HOMIES — gang vocal by LE2NY
+# HOMIES — vocal chain by LE2NY
 
-Plugin VST3 / AU (Mac) qui transforme une voix seule en chœur : enfants, femmes, hommes, ou n'importe quel mélange des trois.
+Plugin VST3 / AU (Mac) de mix vocal en temps réel, avec 41 presets inspirés des méthodes rendues publiques autour de 10 artistes : un preset **Lead** et trois **Backs** pour chacun.
 
 ![HOMIES](docs/preview.png)
 
 ## Télécharger
 
-Onglet **Releases** → `HOMIES-macOS.zip` (reconstruit automatiquement à chaque modification du code). Instructions dans `INSTALL.txt`.
+Onglet **Releases** → `HOMIES-macOS.zip`. Instructions dans `INSTALL.txt`.
 
-## Réglages
+## La chaîne
 
-| Section | Rôle |
+| Module | Réglages |
 |---|---|
-| **Key / Scale** | tonalité du morceau, pour que les harmonies restent dans la gamme |
-| **Kids / Women / Men** | *Level* de chaque pupitre (0 = coupé), *Tone* (formants ±4 demi-tons), *Octave* (-1 / 0 / +1), *Harmony* (unisson, tierce/quinte/sixte au-dessus, tierce/quarte/sixte en dessous) |
-| **Voices** | nombre de chanteurs par pupitre (1 à 12) |
-| **Width** | étalement stéréo des chanteurs |
-| **Loose** | serré (chœur pro, tous ensemble) → lâché (gang vocal, foule) |
-| **Detune** | dérive de justesse de chaque chanteur (cents) |
-| **Air** | brillance du chœur |
-| **Room / Reverb** | taille de la pièce et quantité de réverbe |
-| **Lead / Choir** | volume de ta voix d'origine et du chœur |
-| **Output** | volume général |
+| **Pitch** | Tune (correction vers la gamme Key/Scale), Speed (0 = effet robot), Pitch shift, Formant, Shift mix |
+| **EQ** | Low cut, Mud (300 Hz), Presence (3,5 kHz), Air (11 kHz), High cut |
+| **Dynamics & Color** | De-ess, FET (type 1176), Opto (type LA-2A), Drive (saturation), Lo-fi (sample rate / bits) |
+| **Delay** | Delay, Feedback, Slap (~95 ms), Duck (les effets s'effacent quand la voix chante), Time (calé sur le tempo) |
+| **Space & Output** | Double, Width, Reverb, Size, Output |
 
-Astuce : pour un pur gang vocal, mets *Lead* à 0 % sur une piste dédiée.
+## Presets
 
-## Comment ça marche
+Drake, Justin Bieber, Don Toliver, Playboi Carti, Olivia Dean, Rihanna, A$AP Rocky, Kanye West, Mk.gee, Dijon : Lead + Back 1/2/3 (doubles, harmonies, adlibs, ou effets propres à l'artiste : baby voice, screwed, 808s robot…).
 
-1. **Vocodeur de phase** (FFT 2048, recouvrement ×4) : la voix est analysée une seule fois par trame, puis resynthétisée séparément pour chaque chanteur (jusqu'à 36), chacun avec son timbre, sa dérive de justesse et ses phases de départ : pas de copies retardées, donc pas d'effet chorus, avec hauteur et formants réglés séparément. L'enveloppe spectrale est estimée par la méthode « true envelope » (lissage cepstral itératif).
-2. **Harmonies** : la hauteur de la voix est détectée (YIN) à chaque trame ; chaque pupitre est décalé du nombre de degrés choisi dans la gamme (Key/Scale), comme un harmoniseur diatonique.
-3. **Chanteurs** : chacun a son propre décalage d'attaque, sa respiration de volume, son placement stéréo et un léger filtre.
-4. Passe-haut selon le pupitre le plus grave, étagère d'aigus (*Air*), réverbe, mélange avec la voix d'origine compensée en latence.
+Ce sont des interprétations de techniques décrites en interview ou en presse, pas les réglages exacts des disques. Les noms d'artistes sont des marques/identités protégées : à remplacer par des noms de code avant toute vente.
 
-Latence : 1536 échantillons (≈32 ms à 48 kHz), compensée automatiquement par FL Studio.
-
-## Compiler soi-même
+## Compiler
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
-
-JUCE 8 est téléchargé automatiquement par CMake. Le moteur audio (`Source/ChoirDSP.h`) est en C++ pur, sans JUCE.

@@ -2,7 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
-#include "ChoirDSP.h"
+#include "VocalChain.h"
+#include "Presets.h"
 
 class HomiesProcessor : public juce::AudioProcessor
 {
@@ -23,31 +24,35 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 3.0; }
+    double getTailLengthSeconds() const override { return 4.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    int getNumPrograms() override { return (int) homies::presets().size(); }
+    int getCurrentProgram() override { return currentPreset; }
+    void setCurrentProgram (int index) override { loadPreset (index); }
+    const juce::String getProgramName (int index) override { return presetName (index); }
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    juce::AudioProcessorValueTreeState apvts;
+    static juce::String presetName (int index);
+    void loadPreset (int index);
+    int getCurrentPresetIndex() const { return currentPreset; }
 
-    static const char* const sectionIds[3];
-    static const int harmonySteps[7];
-    static juce::StringArray harmonyNames();
+    juce::AudioProcessorValueTreeState apvts;
+    std::function<void()> onPresetChanged;
+
+    static const float delayBeats[6];
 
 private:
-    choir::ChoirEngine engine;
-    juce::dsp::Reverb reverb;
-    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> dryDelay { 1 << 14 };
+    float p (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
 
-    juce::AudioBuffer<float> monoBuf, choirBuf;
-    juce::SmoothedValue<float> leadGain, choirGain, outGain;
+    homies::VocalChain chain;
+    juce::dsp::Reverb reverb;
+    juce::AudioBuffer<float> monoBuf, outBuf, sendBuf;
+    juce::SmoothedValue<float> outGain, reverbMix;
+    int currentPreset = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HomiesProcessor)
 };

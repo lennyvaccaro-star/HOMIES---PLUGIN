@@ -11,6 +11,7 @@ public:
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
                            float startAngle, float endAngle, juce::Slider&) override;
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
 };
 
 class HomiesEditor : public juce::AudioProcessorEditor
@@ -33,25 +34,27 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
 
-    void setupKnob (Knob&, const juce::String& paramId, const juce::String& text, bool big = false);
+    struct Panel
+    {
+        const char* title;
+        float x, y, w, h;
+    };
+
+    Knob& addKnob (const char* paramId, const char* text);
+    void refreshPreset();
+    void stepPreset (int delta);
 
     HomiesProcessor& proc;
     HomiesLookAndFeel lnf;
-
-    juce::Label sectionTitle[3];
-    Knob sectionLevel[3], sectionFormant[3];
-    juce::ComboBox sectionOct[3];
-    juce::Label octLabel[3];
-    juce::ComboBox sectionHarm[3];
-    juce::Label harmLabel[3];
-    std::unique_ptr<ComboAttachment> sectionHarmAtt[3];
-    juce::ComboBox keyBox, scaleBox;
-    juce::Label keyLabel;
-    std::unique_ptr<ComboAttachment> keyAtt, scaleAtt;
     juce::Image crew;
-    std::unique_ptr<ComboAttachment> sectionOctAtt[3];
 
-    Knob voices, width, loose, detune, air, room, reverbAmt, lead, choirLvl, out;
+    std::vector<std::unique_ptr<Knob>> knobs;
+    juce::ComboBox presetBox, keyBox, scaleBox, timeBox;
+    juce::TextButton prevButton { "<" }, nextButton { ">" };
+    juce::Label keyLabel, timeLabel;
+    std::unique_ptr<ComboAttachment> keyAtt, scaleAtt, timeAtt;
+
+    std::vector<Panel> panels;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HomiesEditor)
 };
