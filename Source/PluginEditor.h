@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "BinaryData.h"
 
 class HomiesLookAndFeel : public juce::LookAndFeel_V4
 {
@@ -40,6 +41,8 @@ private:
     juce::Label sectionTitle[3];
     Knob sectionLevel[3], sectionFormant[3];
     juce::ComboBox sectionOct[3];
+    juce::Label octLabel[3];
+    juce::Image crew;
     std::unique_ptr<ComboAttachment> sectionOctAtt[3];
 
     Knob voices, width, loose, detune, air, room, reverbAmt, lead, choirLvl, out;

@@ -27,10 +27,12 @@ juce_add_plugin(Homies
     IS_MIDI_EFFECT              FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT  "HOMIES a besoin du micro pour transformer ta voix en chorale."
+    MICROPHONE_PERMISSION_TEXT  "HOMIES needs the microphone to turn your voice into a choir."
     AU_MAIN_TYPE                kAudioUnitType_Effect
     VST3_CATEGORIES             Fx Pitch Modulation
     COPY_PLUGIN_AFTER_BUILD     FALSE)
+
+juce_add_binary_data(HomiesData SOURCES Resources/homies_crew.png)
 
 target_sources(Homies PRIVATE
     Source/PluginProcessor.cpp
@@ -47,6 +49,7 @@ target_link_libraries(Homies
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp
+        HomiesData
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags

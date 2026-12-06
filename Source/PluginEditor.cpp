@@ -2,27 +2,27 @@
 
 namespace colours
 {
-    const juce::Colour black    { 0xff0a0a0f };
-    const juce::Colour night    { 0xff0f1a38 };
+    const juce::Colour paper    { 0xffefefef };
+    const juce::Colour ink      { 0xff0a0a0a };
     const juce::Colour red      { 0xffc8102e };
-    const juce::Colour orange   { 0xffff8a3d };
+    const juce::Colour orange   { 0xffff7a2e };
     const juce::Colour cream    { 0xfff3e7d7 };
-    const juce::Colour dim      { 0xff8a8fa3 };
+    const juce::Colour dim      { 0xff8a8a8a };
 }
 
-static juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
+static constexpr float kBaseW = 900.0f, kBaseH = 660.0f;
 
 //==============================================================================
 HomiesLookAndFeel::HomiesLookAndFeel()
 {
-    setColour (juce::Slider::textBoxTextColourId, colours::cream);
+    setColour (juce::Slider::textBoxTextColourId, colours::ink);
     setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::Label::textColourId, colours::cream);
-    setColour (juce::ComboBox::backgroundColourId, colours::black.withAlpha (0.6f));
-    setColour (juce::ComboBox::textColourId, colours::cream);
-    setColour (juce::ComboBox::outlineColourId, colours::red.withAlpha (0.6f));
-    setColour (juce::ComboBox::arrowColourId, colours::orange);
-    setColour (juce::PopupMenu::backgroundColourId, colours::black);
+    setColour (juce::Label::textColourId, colours::ink);
+    setColour (juce::ComboBox::backgroundColourId, juce::Colours::white.withAlpha (0.85f));
+    setColour (juce::ComboBox::textColourId, colours::ink);
+    setColour (juce::ComboBox::outlineColourId, colours::ink);
+    setColour (juce::ComboBox::arrowColourId, colours::red);
+    setColour (juce::PopupMenu::backgroundColourId, colours::ink);
     setColour (juce::PopupMenu::textColourId, colours::cream);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, colours::red);
 }
@@ -36,13 +36,9 @@ void HomiesLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const float angle = startAngle + pos * (endAngle - startAngle);
     const float track = juce::jmax (2.5f, radius * 0.12f);
 
-    // halo chaud
-    g.setColour (colours::orange.withAlpha (0.06f + 0.10f * pos));
-    g.fillEllipse (juce::Rectangle<float> (radius * 2.3f, radius * 2.3f).withCentre (centre));
-
     juce::Path bg;
     bg.addCentredArc (centre.x, centre.y, radius - track, radius - track, 0.0f, startAngle, endAngle, true);
-    g.setColour (colours::dim.withAlpha (0.25f));
+    g.setColour (colours::ink.withAlpha (0.15f));
     g.strokePath (bg, juce::PathStrokeType (track, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     juce::Path val;
@@ -53,8 +49,8 @@ void HomiesLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
 
     // bouton
     const float knobR = (radius - track * 2.2f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff23263a), centre.x, centre.y - knobR,
-                                             colours::black, centre.x, centre.y + knobR, false));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff2a2a2a), centre.x, centre.y - knobR,
+                                             colours::ink, centre.x, centre.y + knobR, false));
     g.fillEllipse (juce::Rectangle<float> (knobR * 2, knobR * 2).withCentre (centre));
 
     juce::Path pointer;
@@ -84,41 +80,46 @@ HomiesEditor::HomiesEditor (HomiesProcessor& p)
 {
     setLookAndFeel (&lnf);
 
-    const juce::String names[3] = { "ENFANTS", "FEMMES", "HOMMES" };
+    crew = juce::ImageCache::getFromMemory (BinaryData::homies_crew_png, BinaryData::homies_crew_pngSize);
+
+    const juce::String names[3] = { "KIDS", "WOMEN", "MEN" };
     for (int s = 0; s < 3; ++s)
     {
         const juce::String id (HomiesProcessor::sectionIds[s]);
 
         sectionTitle[s].setText (names[s], juce::dontSendNotification);
         sectionTitle[s].setJustificationType (juce::Justification::centred);
-        sectionTitle[s].setFont (juce::FontOptions (17.0f, juce::Font::bold));
-        sectionTitle[s].setColour (juce::Label::textColourId, colours::orange);
+        sectionTitle[s].setColour (juce::Label::textColourId, colours::red);
         addAndMakeVisible (sectionTitle[s]);
 
-        setupKnob (sectionLevel[s], id + "_level", "Niveau", true);
-        setupKnob (sectionFormant[s], id + "_formant", "Timbre");
+        setupKnob (sectionLevel[s], id + "_level", "Level", true);
+        setupKnob (sectionFormant[s], id + "_formant", "Tone");
 
         sectionOct[s].addItemList ({ "-1 oct", "0", "+1 oct" }, 1);
         sectionOct[s].setJustificationType (juce::Justification::centred);
         addAndMakeVisible (sectionOct[s]);
         sectionOctAtt[s] = std::make_unique<ComboAttachment> (proc.apvts, id + "_oct", sectionOct[s]);
+
+        octLabel[s].setText ("Octave", juce::dontSendNotification);
+        octLabel[s].setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (octLabel[s]);
     }
 
-    setupKnob (voices,    "voices", "Voix");
-    setupKnob (width,     "width",  "Largeur");
-    setupKnob (loose,     "loose",  u8 ("L\xc3\xa2" "cher"));
-    setupKnob (detune,    "detune", u8 ("D\xc3\xa9" "saccord"));
+    setupKnob (voices,    "voices", "Voices");
+    setupKnob (width,     "width",  "Width");
+    setupKnob (loose,     "loose",  "Loose");
+    setupKnob (detune,    "detune", "Detune");
     setupKnob (air,       "air",    "Air");
-    setupKnob (room,      "room",   "Salle");
-    setupKnob (reverbAmt, "reverb", u8 ("R\xc3\xa9" "verbe"));
+    setupKnob (room,      "room",   "Room");
+    setupKnob (reverbAmt, "reverb", "Reverb");
     setupKnob (lead,      "lead",   "Lead");
-    setupKnob (choirLvl,  "choir",  u8 ("Ch\xc5\x93" "ur"));
-    setupKnob (out,       "out",    "Sortie");
+    setupKnob (choirLvl,  "choir",  "Choir");
+    setupKnob (out,       "out",    "Output");
 
     setResizable (true, true);
-    setResizeLimits (760, 440, 1520, 880);
-    getConstrainer()->setFixedAspectRatio (860.0 / 500.0);
-    setSize (860, 500);
+    setResizeLimits ((int) (kBaseW * 0.8f), (int) (kBaseH * 0.8f), (int) (kBaseW * 1.8f), (int) (kBaseH * 1.8f));
+    getConstrainer()->setFixedAspectRatio (kBaseW / kBaseH);
+    setSize ((int) kBaseW, (int) kBaseH);
 }
 
 HomiesEditor::~HomiesEditor()
@@ -130,106 +131,113 @@ void HomiesEditor::setupKnob (Knob& k, const juce::String& paramId, const juce::
 {
     k.slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     k.slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 16);
-    k.slider.setColour (juce::Slider::textBoxTextColourId, colours::cream.withAlpha (0.75f));
+    k.slider.setColour (juce::Slider::textBoxTextColourId, colours::ink.withAlpha (0.6f));
+    k.slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    k.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
     addAndMakeVisible (k.slider);
     k.attachment = std::make_unique<SliderAttachment> (proc.apvts, paramId, k.slider);
 
     k.label.setText (text, juce::dontSendNotification);
     k.label.setJustificationType (juce::Justification::centred);
-    k.label.setFont (juce::FontOptions (big ? 14.0f : 13.0f));
-    k.label.setColour (juce::Label::textColourId, colours::cream.withAlpha (0.9f));
+    k.label.getProperties().set ("big", big);
     addAndMakeVisible (k.label);
 }
 
 void HomiesEditor::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (colours::black, 0.0f, 0.0f, colours::night, b.getWidth(), b.getHeight(), false));
-    g.fillAll();
+    const float sc = b.getWidth() / kBaseW;
 
-    // lueur rouge en bas à gauche, orange en haut à droite
-    g.setGradientFill (juce::ColourGradient (colours::red.withAlpha (0.22f), 0.0f, b.getHeight(),
-                                             colours::red.withAlpha (0.0f), b.getWidth() * 0.45f, b.getHeight() * 0.4f, true));
-    g.fillAll();
-    g.setGradientFill (juce::ColourGradient (colours::orange.withAlpha (0.10f), b.getWidth(), 0.0f,
-                                             colours::orange.withAlpha (0.0f), b.getWidth() * 0.6f, b.getHeight() * 0.5f, true));
-    g.fillAll();
+    g.fillAll (colours::paper);
 
-    // grain façon pellicule (déterministe)
-    juce::Random rng (2003);
-    for (int i = 0; i < 2600; ++i)
+    // illustration en fond, sur toute la largeur, en bas
+    if (crew.isValid())
     {
-        g.setColour (juce::Colours::white.withAlpha (rng.nextFloat() * 0.035f));
+        const float w = b.getWidth();
+        const float h = w * (float) crew.getHeight() / (float) crew.getWidth();
+        g.setOpacity (1.0f);
+        g.drawImage (crew, juce::Rectangle<float> (0.0f, b.getHeight() - h, w, h),
+                     juce::RectanglePlacement::stretchToFit);
+    }
+
+    // grain photocopie
+    juce::Random rng (2003);
+    for (int i = 0; i < 3500; ++i)
+    {
+        g.setColour (colours::ink.withAlpha (rng.nextFloat() * 0.06f));
         g.fillRect (rng.nextFloat() * b.getWidth(), rng.nextFloat() * b.getHeight(), 1.0f, 1.0f);
     }
 
-    const float sc = b.getWidth() / 860.0f;
-
     // titre
-    g.setColour (colours::cream);
-    g.setFont (juce::FontOptions (40.0f * sc, juce::Font::bold));
-    g.drawText ("HOMIES", juce::Rectangle<float> (28 * sc, 14 * sc, 300 * sc, 46 * sc), juce::Justification::centredLeft);
-    g.setColour (colours::orange);
-    g.setFont (juce::FontOptions (13.0f * sc));
-    g.drawText (u8 ("gang vocal  \xc2\xb7  by LE2NY"), juce::Rectangle<float> (30 * sc, 56 * sc, 300 * sc, 18 * sc),
+    g.setColour (colours::ink);
+    g.setFont (juce::FontOptions (54.0f * sc, juce::Font::bold));
+    g.drawText ("HOMIES", juce::Rectangle<float> (28 * sc, 14 * sc, 400 * sc, 58 * sc), juce::Justification::centredLeft);
+    g.setColour (colours::red);
+    g.setFont (juce::FontOptions (14.0f * sc, juce::Font::bold));
+    g.drawText (juce::String::fromUTF8 ("GANG VOCALS  \xc2\xb7  BY LE2NY"), juce::Rectangle<float> (31 * sc, 68 * sc, 400 * sc, 18 * sc),
                 juce::Justification::centredLeft);
 
-    // cadres des sections
-    const float secW = 150 * sc, top = 92 * sc, secH = 386 * sc;
-    for (int s = 0; s < 3; ++s)
+    // panneaux (papier translucide, l'illustration passe dessous)
+    const float top = 100.0f, panelH = 250.0f;
+    auto panel = [&] (juce::Rectangle<float> r)
     {
-        auto r = juce::Rectangle<float> ((24 + s * 160) * sc, top, secW, secH);
-        g.setColour (colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (r, 12 * sc);
-        g.setColour (colours::red.withAlpha (0.35f));
-        g.drawRoundedRectangle (r, 12 * sc, 1.0f);
-    }
+        g.setColour (juce::Colours::white.withAlpha (0.72f));
+        g.fillRoundedRectangle (r, 10 * sc);
+        g.setColour (colours::ink);
+        g.drawRoundedRectangle (r, 10 * sc, 1.5f * sc);
+    };
+    for (int s = 0; s < 3; ++s)
+        panel (juce::Rectangle<float> ((24.0f + (float) s * 172.0f) * sc, top * sc, 160 * sc, panelH * sc));
+    panel (juce::Rectangle<float> (540 * sc, top * sc, 336 * sc, panelH * sc));
 
-    // cadre global
-    auto gr = juce::Rectangle<float> (510 * sc, top, 326 * sc, secH);
-    g.setColour (colours::black.withAlpha (0.35f));
-    g.fillRoundedRectangle (gr, 12 * sc);
-    g.setColour (colours::orange.withAlpha (0.25f));
-    g.drawRoundedRectangle (gr, 12 * sc, 1.0f);
-
-    g.setColour (colours::dim);
-    g.setFont (juce::FontOptions (11.0f * sc, juce::Font::bold));
-    g.drawText (u8 ("LE CH\xc5\x92" "UR"), juce::Rectangle<float> (510 * sc, top + 8 * sc, 326 * sc, 16 * sc), juce::Justification::centred);
-    g.drawText ("L'ESPACE", juce::Rectangle<float> (510 * sc, top + 196 * sc, 326 * sc, 16 * sc), juce::Justification::centred);
+    g.setColour (colours::red);
+    g.setFont (juce::FontOptions (12.0f * sc, juce::Font::bold));
+    g.drawText ("THE CHOIR", juce::Rectangle<float> (540 * sc, (top + 6) * sc, 336 * sc, 16 * sc), juce::Justification::centred);
+    g.drawText ("THE SPACE", juce::Rectangle<float> (540 * sc, (top + 126) * sc, 336 * sc, 16 * sc), juce::Justification::centred);
 }
 
 void HomiesEditor::resized()
 {
-    const float sc = (float) getWidth() / 860.0f;
+    const float sc = (float) getWidth() / kBaseW;
     auto R = [sc] (float x, float y, float w, float h)
     {
         return juce::Rectangle<float> (x * sc, y * sc, w * sc, h * sc).toNearestInt();
     };
 
-    const float top = 92.0f;
+    auto styleLabel = [sc] (juce::Label& l, float size, bool bold)
+    {
+        l.setFont (juce::FontOptions (size * sc, bold ? juce::Font::bold : juce::Font::plain));
+    };
+
+    const float top = 100.0f;
     for (int s = 0; s < 3; ++s)
     {
-        const float x = 24.0f + (float) s * 160.0f;
-        sectionTitle[s].setBounds (R (x, top + 10, 150, 24));
-        sectionTitle[s].setFont (juce::FontOptions (17.0f * sc, juce::Font::bold));
+        const float x = 24.0f + (float) s * 172.0f;
+        sectionTitle[s].setBounds (R (x, top + 8, 160, 22));
+        styleLabel (sectionTitle[s], 17.0f, true);
 
-        sectionLevel[s].slider.setBounds (R (x + 15, top + 40, 120, 136));
-        sectionLevel[s].label.setBounds (R (x, top + 176, 150, 18));
+        sectionLevel[s].slider.setBounds (R (x + 30, top + 32, 100, 108));
+        sectionLevel[s].label.setBounds (R (x, top + 138, 160, 16));
+        styleLabel (sectionLevel[s].label, 13.0f, true);
 
-        sectionFormant[s].slider.setBounds (R (x + 35, top + 204, 80, 92));
-        sectionFormant[s].label.setBounds (R (x, top + 296, 150, 18));
+        sectionFormant[s].slider.setBounds (R (x + 8, top + 162, 64, 66));
+        sectionFormant[s].label.setBounds (R (x + 8, top + 226, 64, 16));
+        styleLabel (sectionFormant[s].label, 12.0f, false);
 
-        sectionOct[s].setBounds (R (x + 25, top + 330, 100, 28));
+        sectionOct[s].setBounds (R (x + 80, top + 184, 72, 24));
+        octLabel[s].setBounds (R (x + 80, top + 226, 72, 16));
+        styleLabel (octLabel[s], 12.0f, false);
     }
 
     auto place = [&] (Knob& k, float x, float y)
     {
-        k.slider.setBounds (R (x, y, 64, 78));
-        k.label.setBounds (R (x - 8, y + 78, 80, 16));
+        k.slider.setBounds (R (x, y, 58, 74));
+        k.label.setBounds (R (x - 8, y + 74, 74, 16));
+        styleLabel (k.label, 12.0f, false);
     };
 
-    const float gx = 518.0f, step = 62.0f;
-    const float row1 = top + 30, row2 = top + 218;
+    const float gx = 552.0f, step = 64.0f;
+    const float row1 = top + 24, row2 = top + 144;
     place (voices,    gx + 0 * step, row1);
     place (width,     gx + 1 * step, row1);
     place (loose,     gx + 2 * step, row1);

@@ -16,39 +16,48 @@ juce::AudioProcessorValueTreeState::ParameterLayout HomiesProcessor::createLayou
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout layout;
 
-    const char* names[3] = { "Enfants", "Femmes", "Hommes" };
+    auto fmt = [] (std::function<String (float)> f)
+    {
+        return AudioParameterFloatAttributes().withStringFromValueFunction ([f] (float v, int) { return f (v); });
+    };
+    const auto pct = fmt ([] (float v) { return String (roundToInt (v * 100.0f)) + " %"; });
+    const auto semis = fmt ([] (float v) { return (v > 0.0f ? "+" : "") + String (v, 1) + " st"; });
+    const auto cents = fmt ([] (float v) { return String (roundToInt (v)) + " ct"; });
+    const auto db = fmt ([] (float v) { return (v > 0.0f ? "+" : "") + String (v, 1) + " dB"; });
+
+    const char* names[3] = { "Kids", "Women", "Men" };
     const float defaultLevels[3] = { 0.0f, 0.8f, 0.8f };
 
     for (int s = 0; s < 3; ++s)
     {
         const String id (sectionIds[s]);
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "_level", 1 }, String (names[s]) + " - Niveau",
-                                                           NormalisableRange<float> (0.0f, 1.0f), defaultLevels[s]));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "_level", 1 }, String (names[s]) + " - Level",
+                                                           NormalisableRange<float> (0.0f, 1.0f), defaultLevels[s], pct));
         layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id + "_oct", 1 }, String (names[s]) + " - Octave",
                                                             StringArray { "-1 oct", "0", "+1 oct" }, 1));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "_formant", 1 }, String (names[s]) + " - Timbre",
-                                                           NormalisableRange<float> (-4.0f, 4.0f, 0.01f), 0.0f));
+        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id + "_formant", 1 }, String (names[s]) + " - Tone",
+                                                           NormalisableRange<float> (-4.0f, 4.0f, 0.01f), 0.0f, semis));
     }
 
-    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voix par section", 1, 16, 6));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Largeur",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.8f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "loose", 1 }, "Lacher",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.4f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "detune", 1 }, "Desaccord",
-                                                       NormalisableRange<float> (0.0f, 40.0f, 0.1f), 12.0f));
+    layout.add (std::make_unique<AudioParameterInt> (ParameterID { "voices", 1 }, "Voices per section", 1, 16, 6));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "width", 1 }, "Width",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.8f, pct));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "loose", 1 }, "Loose",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.4f, pct));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "detune", 1 }, "Detune",
+                                                       NormalisableRange<float> (0.0f, 40.0f, 0.1f), 12.0f, cents));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "air", 1 }, "Air",
-                                                       NormalisableRange<float> (0.0f, 12.0f, 0.1f), 3.0f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room", 1 }, "Salle",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "reverb", 1 }, "Reverbe",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.3f));
+                                                       NormalisableRange<float> (0.0f, 12.0f, 0.1f), 3.0f, db));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "room", 1 }, "Room",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f, pct));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "reverb", 1 }, "Reverb",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.3f, pct));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "lead", 1 }, "Lead",
-                                                       NormalisableRange<float> (0.0f, 1.5f), 1.0f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "choir", 1 }, "Choeur",
-                                                       NormalisableRange<float> (0.0f, 2.0f), 1.0f));
-    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "out", 1 }, "Sortie",
-                                                       NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.5f), 1.0f, pct));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "choir", 1 }, "Choir",
+                                                       NormalisableRange<float> (0.0f, 2.0f), 1.0f, pct));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "out", 1 }, "Output",
+                                                       NormalisableRange<float> (-24.0f, 12.0f, 0.1f), 0.0f, db));
     return layout;
 }
 
