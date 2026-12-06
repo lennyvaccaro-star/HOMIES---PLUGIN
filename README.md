@@ -1,0 +1,40 @@
+# HOMIES — gang vocal by LE2NY
+
+Plugin VST3 / AU (Mac) qui transforme une voix seule en chœur : enfants, femmes, hommes, ou n'importe quel mélange des trois.
+
+## Télécharger
+
+Onglet **Releases** → `HOMIES-macOS.zip` (reconstruit automatiquement à chaque modification du code). Instructions dans `INSTALL.txt`.
+
+## Réglages
+
+| Section | Rôle |
+|---|---|
+| **Enfants / Femmes / Hommes** | *Niveau* de chaque pupitre (0 = coupé), *Timbre* (formants ±4 demi-tons, plus grave ou plus clair), *Octave* (-1 / 0 / +1) |
+| **Voix** | nombre de chanteurs par pupitre (1 à 16) |
+| **Largeur** | étalement stéréo des chanteurs |
+| **Lâcher** | serré (chœur pro, tous ensemble) → lâché (gang vocal, foule) |
+| **Désaccord** | dérive de justesse de chaque chanteur (cents) |
+| **Air** | brillance du chœur |
+| **Salle / Réverbe** | taille de la pièce et quantité de réverbe |
+| **Lead / Chœur** | volume de ta voix d'origine et du chœur |
+| **Sortie** | volume général |
+
+Astuce : pour un pur gang vocal, mets *Lead* à 0 sur une piste dédiée.
+
+## Comment ça marche
+
+1. **Vocodeur de phase** (FFT 2048, recouvrement ×4) : la voix est analysée une seule fois par trame, puis resynthétisée en 6 timbres (2 par pupitre), avec hauteur et formants réglés séparément. L'enveloppe spectrale est estimée par la méthode « true envelope » (lissage cepstral itératif).
+2. **Chanteurs** : chaque timbre alimente une ligne à retard dans laquelle lisent jusqu'à 16 voix. Chacune a son propre décalage, sa dérive de justesse (retard modulé), sa respiration de volume, son placement stéréo et un léger filtre.
+3. Passe-haut selon le pupitre le plus grave, étagère d'aigus (*Air*), réverbe, mélange avec la voix d'origine compensée en latence.
+
+Latence : 1536 échantillons (≈32 ms à 48 kHz), compensée automatiquement par FL Studio.
+
+## Compiler soi-même
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+JUCE 8 est téléchargé automatiquement par CMake. Le moteur audio (`Source/ChoirDSP.h`) est en C++ pur, sans JUCE.

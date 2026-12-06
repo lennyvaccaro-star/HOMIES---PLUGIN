@@ -1,0 +1,17 @@
+HOMIES - installation sur Mac
+==============================
+
+1. Copie les fichiers :
+   - HOMIES.vst3      ->  ~/Library/Audio/Plug-Ins/VST3/
+   - HOMIES.component ->  ~/Library/Audio/Plug-Ins/Components/
+   (Dans le Finder : menu Aller > Aller au dossier..., puis colle le chemin.)
+
+2. Le plugin n'est pas signé par Apple : ouvre le Terminal et colle :
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/HOMIES.vst3 ~/Library/Audio/Plug-Ins/Components/HOMIES.component
+
+3. Dans FL Studio : Options > Manage plugins > Find plugins (Rescan).
+   HOMIES apparaît dans les effets, fabricant "LE2NY".
+
+HOMIES.app est une version autonome : elle prend le micro et sort le chœur
+directement, pratique pour tester sans ouvrir FL Studio.
+(Même commande xattr -dr com.apple.quarantine sur HOMIES.app si macOS la bloque.)

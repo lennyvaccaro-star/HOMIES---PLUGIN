@@ -1,0 +1,50 @@
+name: Build HOMIES
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Universal : Apple Silicon + Intel)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release --target Homies_VST3 Homies_AU Homies_Standalone -j 4
+
+      - name: Package
+        run: |
+          ART=build/Homies_artefacts/Release
+          mkdir -p dist
+          cp -R "$ART/VST3/HOMIES.vst3" dist/
+          cp -R "$ART/AU/HOMIES.component" dist/
+          cp -R "$ART/Standalone/HOMIES.app" dist/
+          for b in dist/HOMIES.vst3 dist/HOMIES.component dist/HOMIES.app; do
+            codesign --force --deep --sign - "$b"
+          done
+          cp INSTALL.txt dist/
+          cd dist && zip -r -y ../HOMIES-macOS.zip . && cd ..
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HOMIES-macOS
+          path: HOMIES-macOS.zip
+
+      - name: Publish release "latest"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: HOMIES (dernière version)
+          files: HOMIES-macOS.zip
+          prerelease: false
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+permissions:
+  contents: write
